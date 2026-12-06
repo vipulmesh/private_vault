@@ -37,6 +37,8 @@ dependencies:
   flutter_secure_storage: ^9.2.2
   open_filex: ^4.5.0
   path_provider: ^2.1.5
+  cryptography: ^2.9.0
+  argon2: ^1.0.1
 
 dev_dependencies:
   flutter_test:

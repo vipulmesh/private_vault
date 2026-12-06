@@ -13,6 +13,7 @@ class FileManagerPage extends StatelessWidget {
     required this.onUpload,
     required this.onDownload,
     required this.onDelete,
+    required this.onShare,
   });
 
   final List<VaultFile> files;
@@ -22,6 +23,7 @@ class FileManagerPage extends StatelessWidget {
   final Future<void> Function() onUpload;
   final Future<void> Function(VaultFile file) onDownload;
   final Future<void> Function(VaultFile file) onDelete;
+  final Future<void> Function(VaultFile file) onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -113,6 +115,8 @@ class FileManagerPage extends StatelessWidget {
                                           onDownload(file);
                                         } else if (action == 'delete') {
                                           onDelete(file);
+                                          } else if (action == 'share') {
+                                            onShare(file);
                                         }
                                       },
                                       itemBuilder: (_) => const [
@@ -133,6 +137,16 @@ class FileManagerPage extends StatelessWidget {
                                               Icon(Icons.delete_outline),
                                               SizedBox(width: 8),
                                               Text('Delete'),
+                                            ],
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'share',
+                                          child: Row(
+                                            children: [
+                                              Icon(Icons.link_outlined),
+                                              SizedBox(width: 8),
+                                              Text('Create share'),
                                             ],
                                           ),
                                         ),

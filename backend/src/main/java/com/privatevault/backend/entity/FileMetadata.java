@@ -19,17 +19,35 @@ public class FileMetadata {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @Column(name = "original_filename", nullable = false, length = 512)
+    @Column(name = "original_filename", length = 512)
     private String originalFilename;
 
     @Column(name = "stored_object_key", nullable = false, unique = true, length = 1024)
     private String storedObjectKey;
 
-    @Column(name = "content_type", nullable = false, length = 255)
+    @Column(name = "content_type", length = 255)
     private String contentType;
 
-    @Column(name = "file_size", nullable = false)
-    private long fileSize;
+    @Column(name = "file_size")
+    private Long fileSize;
+
+    @Column(name = "encrypted_filename", columnDefinition = "TEXT")
+    private String encryptedFilename;
+
+    @Column(name = "encrypted_metadata", columnDefinition = "TEXT")
+    private String encryptedMetadata;
+
+    @Column(name = "wrapped_dek", columnDefinition = "TEXT")
+    private String wrappedDek;
+
+    @Column(name = "encryption_version", length = 32)
+    private String encryptionVersion;
+
+    @Column(name = "encrypted_file_size")
+    private Long encryptedFileSize;
+
+    @Column(name = "legacy_plaintext", nullable = false)
+    private boolean legacyPlaintext;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -58,8 +76,20 @@ public class FileMetadata {
     public void setStoredObjectKey(String storedObjectKey) { this.storedObjectKey = storedObjectKey; }
     public String getContentType() { return contentType; }
     public void setContentType(String contentType) { this.contentType = contentType; }
-    public long getFileSize() { return fileSize; }
-    public void setFileSize(long fileSize) { this.fileSize = fileSize; }
+    public Long getFileSize() { return fileSize; }
+    public void setFileSize(Long fileSize) { this.fileSize = fileSize; }
+    public String getEncryptedFilename() { return encryptedFilename; }
+    public void setEncryptedFilename(String encryptedFilename) { this.encryptedFilename = encryptedFilename; }
+    public String getEncryptedMetadata() { return encryptedMetadata; }
+    public void setEncryptedMetadata(String encryptedMetadata) { this.encryptedMetadata = encryptedMetadata; }
+    public String getWrappedDek() { return wrappedDek; }
+    public void setWrappedDek(String wrappedDek) { this.wrappedDek = wrappedDek; }
+    public String getEncryptionVersion() { return encryptionVersion; }
+    public void setEncryptionVersion(String encryptionVersion) { this.encryptionVersion = encryptionVersion; }
+    public Long getEncryptedFileSize() { return encryptedFileSize; }
+    public void setEncryptedFileSize(Long encryptedFileSize) { this.encryptedFileSize = encryptedFileSize; }
+    public boolean isLegacyPlaintext() { return legacyPlaintext; }
+    public void setLegacyPlaintext(boolean legacyPlaintext) { this.legacyPlaintext = legacyPlaintext; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

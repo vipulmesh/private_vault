@@ -22,7 +22,9 @@ class AppShell extends StatefulWidget {
 
   @override
   State<AppShell> createState() => _AppShellState();
-}
+  }
+
+  @override
 
 class _AppShellState extends State<AppShell> {
   int _index = 0;
@@ -187,6 +189,69 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  Future<void> _share(VaultFile file) async {
+      final passwordController = TextEditingController();
+      final confirmed = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Create secure share'),
+          content: TextField(
+            controller: passwordController,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'Separate sharing password',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.pop(context, passwordController.text),
+              child: const Text('Create'),
+            ),
+          ],
+        ),
+      );
+      passwordController.dispose();
+      if (confirmed == null || confirmed.isEmpty) return;
+      try {
+        final share = await widget.fileRepository.createShare(
+          file: file,
+          password: confirmed,
+        );
+        if (!mounted) return;
+        final token = share['shareToken'] as String;
+        final baseUrl = const String.fromEnvironment(
+          'RECIPIENT_WEB_URL',
+          defaultValue: 'http://localhost',
+        );
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Secure share created'),
+            content: SelectableText('$baseUrl/?token=$token'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Done'),
+              ),
+            ],
+          ),
+        );
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
@@ -206,6 +271,7 @@ class _AppShellState extends State<AppShell> {
         onUpload: _pickAndUpload,
         onDownload: _download,
         onDelete: _delete,
+        onShare: _share,
       ),
       ProfilePage(
         authRepository: widget.authRepository,

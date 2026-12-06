@@ -28,9 +28,14 @@ public class FileController {
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<FileResponse> upload(
             Authentication authentication,
-            @RequestParam("file") MultipartFile file) {
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "encryptedFilename", required = false) String encryptedFilename,
+            @RequestParam(value = "encryptedMetadata", required = false) String encryptedMetadata,
+            @RequestParam(value = "wrappedDek", required = false) String wrappedDek,
+            @RequestParam(value = "encryptionVersion", required = false) String encryptionVersion) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(fileService.upload(authentication.getName(), file));
+                .body(fileService.upload(authentication.getName(), file, encryptedFilename,
+                        encryptedMetadata, wrappedDek, encryptionVersion));
     }
 
     @GetMapping

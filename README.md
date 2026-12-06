@@ -155,3 +155,43 @@ docker compose down -v
 - Docker availability and real PostgreSQL/MinIO startup
 - Android emulator registration/login/upload/download/delete
 - Cross-user access with two registered accounts
+
+# Step 2 security implementation
+
+Step 2 encrypts files and metadata on the Flutter device with a versioned
+AES-256-GCM envelope and stores only ciphertext and wrapped keys in the backend.
+Passwords for password-protected shares are used locally and are never sent to
+Spring Boot.
+
+## Recipient web app
+
+Serve the independent recipient interface:
+
+```powershell
+cd recipient-web
+python -m http.server 8081 --directory public
+```
+
+Open `http://localhost:8081/?token=<share-token>`.
+Set `PRIVATEVAULT_API_BASE` in a hosting wrapper if the API is not at
+`http://localhost:8080`.
+
+## Security documentation
+
+- [Cryptography design](docs/security/cryptography-design.md)
+- [Key management](docs/security/key-management.md)
+- [Encrypted file format](docs/security/file-format.md)
+- [Threat model](docs/security/threat-model.md)
+- [Security testing](docs/security/security-testing.md)
+
+## Step 2 API endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| PUT | `/api/v1/vault/recovery` | Store wrapped Vault Key backup |
+| GET | `/api/v1/vault/recovery` | Retrieve recovery backup |
+| POST | `/api/v1/files/{fileId}/shares` | Create password-protected share |
+| GET | `/api/v1/shares` | List owner shares |
+| POST | `/api/v1/shares/{shareId}/revoke` | Revoke a share |
+| GET | `/api/v1/shares/public/{token}` | Public share metadata |
+| GET | `/api/v1/shares/public/{token}/download` | Public ciphertext download |

@@ -39,7 +39,9 @@ public class FileService {
     }
 
     @Transactional
-    public FileResponse upload(String email, MultipartFile upload) {
+    public FileResponse upload(String email, MultipartFile upload,
+                               String encryptedFilename, String encryptedMetadata,
+                               String wrappedDek, String encryptionVersion) {
         if (upload.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "File is empty");
         }
@@ -70,6 +72,23 @@ public class FileService {
             metadata.setStoredObjectKey(objectKey);
             metadata.setContentType(contentType);
             metadata.setFileSize(upload.getSize());
+            boolean encrypted = encryptedFilename != null && encryptedMetadata != null
+                    && wrappedDek != null && encryptionVersion != null;
+            if (encrypted) {
+                metadata.setOriginalFilename(null);
+                metadata.setContentType("application/octet-stream");
+                metadata.setFileSize(null);
+                metadata.setEncryptedFilename(encryptedFilename);
+                metadata.setEncryptedMetadata(encryptedMetadata);
+                metadata.setWrappedDek(wrappedDek);
+                metadata.setEncryptionVersion(encryptionVersion);
+                metadata.setEncryptedFileSize(upload.getSize());
+                metadata.setLegacyPlaintext(false);
+            } else {
+                metadata.setEncryptionVersion("LEGACY_PLAINTEXT");
+                metadata.setEncryptedFileSize(upload.getSize());
+                metadata.setLegacyPlaintext(true);
+            }
             return FileResponse.from(files.save(metadata));
         } catch (RuntimeException exception) {
             storage.delete(objectKey);
@@ -98,8 +117,17 @@ public class FileService {
         FileMetadata metadata = files.findByIdAndUser(id, user)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "File not found"));
         try {
-            return new StoredFile(metadata.getOriginalFilename(), metadata.getContentType(),
-                    metadata.getFileSize(), storage.download(metadata.getStoredObjectKey()));
+            String filename = metadata.isLegacyPlaintext()
+                    ? metadata.getOriginalFilename()
+                    : "privatevault-" + metadata.getId();
+            long size = metadata.isLegacyPlaintext()
+                    ? (metadata.getFileSize() == null ? 0 : metadata.getFileSize())
+                    : (metadata.getEncryptedFileSize() == null ? 0 : metadata.getEncryptedFileSize());
+            String contentType = metadata.isLegacyPlaintext()
+                    ? metadata.getContentType()
+                    : "application/octet-stream";
+            return new StoredFile(filename, contentType, size,
+                    storage.download(metadata.getStoredObjectKey()));
         } catch (RuntimeException exception) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Unable to retrieve stored file");
         }
