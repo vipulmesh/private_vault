@@ -39,6 +39,9 @@ dependencies:
   path_provider: ^2.1.5
   cryptography: ^2.9.0
   argon2: ^1.0.1
+  google_sign_in: ^7.2.0
+  http: ^1.6.0
+  shared_preferences: ^2.5.3
 
 dev_dependencies:
   flutter_test:

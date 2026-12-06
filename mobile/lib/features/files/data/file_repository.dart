@@ -76,6 +76,7 @@ class FileRepository {
     if (platformFile.size > 100 * 1024 * 1024) {
       throw Exception('File exceeds the 100 MB upload limit');
     }
+
     if (platformFile.path == null && platformFile.bytes == null) {
       throw Exception('The selected file could not be read');
     }
@@ -112,7 +113,7 @@ class FileRepository {
         ..add(MapEntry('encryptedFilename', envelope.encryptedFilename))
         ..add(MapEntry('encryptedMetadata', envelope.encryptedMetadata))
         ..add(MapEntry('wrappedDek', wrappedDek))
-        ..add(MapEntry('encryptionVersion', 'PVLT-AES-GCM-V1'));
+        ..add(MapEntry('encryptionVersion', 'PVLT-AES-GCM-V2'));
 
       final response = await api.dio.post(
         '/api/v1/files/upload',
@@ -125,6 +126,51 @@ class FileRepository {
     } finally {
       if (ciphertext != null) await ciphertext.delete();
       if (platformFile.path == null && source != null) await source.delete();
+    }
+  }
+
+  Future<VaultFile> uploadFile({
+    required File source,
+    required String filename,
+    required void Function(int sent, int total) onProgress,
+  }) async {
+    if (await source.length() > 100 * 1024 * 1024) {
+      throw Exception('File exceeds the 100 MB upload limit');
+    }
+    final vaultKey = await vaultKeys.getOrCreateVaultKey();
+    final dek = await crypto.generateKey();
+    final envelope = await crypto.encryptMetadata(
+      originalFilename: filename,
+      dek: dek,
+    );
+    final wrappedDek = await crypto.wrapKey(
+      key: dek,
+      wrappingKey: vaultKey,
+    );
+    final ciphertext = await crypto.encryptFile(source: source, dek: dek);
+    try {
+      final multipart = await MultipartFile.fromFile(
+        ciphertext.path,
+        filename: '$filename.pvlt',
+        contentType: DioMediaType('application', 'octet-stream'),
+      );
+      final form = FormData();
+      form.files.add(MapEntry('file', multipart));
+      form.fields
+        ..add(MapEntry('encryptedFilename', envelope.encryptedFilename))
+        ..add(MapEntry('encryptedMetadata', envelope.encryptedMetadata))
+        ..add(MapEntry('wrappedDek', wrappedDek))
+        ..add(MapEntry('encryptionVersion', 'PVLT-AES-GCM-V2'));
+      final response = await api.dio.post(
+        '/api/v1/files/upload',
+        data: form,
+        onSendProgress: onProgress,
+      );
+      return VaultFile.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (error) {
+      throw Exception(api.errorMessage(error));
+    } finally {
+      await ciphertext.delete();
     }
   }
 
@@ -223,7 +269,7 @@ class FileRepository {
           'salt': crypto.base64UrlEncode(salt),
           'wrappedDek': wrappedDek,
           'encryptedFilename': file.encryptedFilename,
-          'encryptionVersion': 'PVLT-AES-GCM-V1',
+          'encryptionVersion': 'PVLT-AES-GCM-V2',
           'expiresAt': expiresAt?.toUtc().toIso8601String(),
           'maxDownloads': maxDownloads,
         },

@@ -22,9 +22,6 @@ class ApiClient {
         }
         handler.next(options);
       },
-      onError: (error, handler) {
-        handler.next(error);
-      },
     ));
   }
 

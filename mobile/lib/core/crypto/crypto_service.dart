@@ -20,7 +20,7 @@ class VaultEnvelope {
 
 class CryptoService {
   static const formatMagic = 'PVLT_AES';
-  static const formatVersion = 1;
+  static const formatVersion = 2;
   static const chunkSize = 64 * 1024;
   static const argonMemory = 64 * 1024;
   static const argonIterations = 3;
@@ -123,9 +123,16 @@ class CryptoService {
       '${source.path}.privatevault-cipher',
     );
     final sink = encrypted.openWrite();
-    sink.add(formatMagic.codeUnits);
-    sink.add(_uint32(formatVersion));
-    sink.add(_uint32(chunkSize));
+    final plaintextSize = await source.length();
+    final chunkCount =
+        (plaintextSize / chunkSize).ceil();
+    final header = Uint8List(28);
+    header.setRange(0, 8, formatMagic.codeUnits);
+    ByteData.sublistView(header).setUint32(8, formatVersion, Endian.little);
+    ByteData.sublistView(header).setUint32(12, chunkSize, Endian.little);
+    ByteData.sublistView(header).setUint32(16, chunkCount, Endian.little);
+    ByteData.sublistView(header).setUint64(20, plaintextSize, Endian.little);
+    sink.add(header);
 
     var chunkIndex = 0;
     await for (final chunk in source.openRead()) {
@@ -134,6 +141,7 @@ class CryptoService {
         chunk,
         secretKey: dek,
         nonce: nonce,
+        aad: _chunkAad(chunkIndex - 1, chunkCount, plaintextSize),
       );
       sink.add(nonce);
       sink.add(_uint32(chunk.length));
@@ -156,14 +164,32 @@ class CryptoService {
       throw ArgumentError('Missing or invalid encrypted file header');
     }
     final version = _readUint32(headerPrefix, 8);
-    final declaredChunkSize = _readUint32(headerPrefix, 12);
-    if (version != formatVersion || declaredChunkSize != chunkSize) {
+    if (version == 1) {
+      return _decryptV1(
+        encrypted: encrypted,
+        dek: dek,
+        outputPath: outputPath,
+      );
+    }
+    if (version != 2) {
       throw ArgumentError('Unsupported encrypted file version');
+    }
+    final fullHeader = await _readRange(encrypted, 0, 28);
+    if (fullHeader == null || fullHeader.length != 28) {
+      throw StateError('Truncated encrypted file header');
+    }
+    final declaredChunkSize = _readUint32(fullHeader, 12);
+    final chunkCount = _readUint32(fullHeader, 16);
+    final plaintextSize = _readUint64(fullHeader, 20);
+    if (declaredChunkSize != chunkSize) {
+      throw ArgumentError('Unsupported encrypted chunk size');
     }
 
     final output = File(outputPath);
     final sink = output.openWrite();
-    var offset = 16;
+    var offset = 28;
+    var decryptedSize = 0;
+    var chunkIndex = 0;
     while (offset < await encrypted.length()) {
       final prefix = await _readRange(encrypted, offset, 16);
       if (prefix == null || prefix.length != 16) {
@@ -188,6 +214,64 @@ class CryptoService {
       final mac = cipherAndMac.sublist(cipherLength);
       final clear = await _aes.decrypt(
         SecretBox(ciphertext, nonce: nonce, mac: Mac(mac)),
+        secretKey: dek,
+        aad: _chunkAad(chunkIndex, chunkCount, plaintextSize),
+      );
+      chunkIndex++;
+      decryptedSize += clear.length;
+      sink.add(clear);
+    }
+    if (chunkIndex != chunkCount || decryptedSize != plaintextSize) {
+      await sink.close();
+      throw StateError('Truncated or incomplete encrypted file');
+    }
+    await sink.close();
+    return output;
+  }
+
+  Future<File> _decryptV1({
+    required File encrypted,
+    required SecretKey dek,
+    required String outputPath,
+  }) async {
+    final fullHeader = await _readRange(encrypted, 0, 16);
+    if (fullHeader == null || fullHeader.length != 16) {
+      throw StateError('Truncated encrypted file header');
+    }
+    final declaredChunkSize = _readUint32(fullHeader, 12);
+    if (declaredChunkSize != chunkSize) {
+      throw ArgumentError('Unsupported encrypted chunk size');
+    }
+    final output = File(outputPath);
+    final sink = output.openWrite();
+    var offset = 16;
+    while (offset < await encrypted.length()) {
+      final prefix = await _readRange(encrypted, offset, 16);
+      if (prefix == null || prefix.length != 16) {
+        throw StateError('Truncated encrypted file');
+      }
+      final nonce = prefix.sublist(0, 12);
+      final cipherLength = _readUint32(prefix, 12);
+      offset += 16;
+      if (cipherLength > chunkSize) {
+        throw StateError('Invalid encrypted chunk length');
+      }
+      final cipherAndMac = await _readRange(
+        encrypted,
+        offset,
+        cipherLength + 16,
+      );
+      if (cipherAndMac == null ||
+          cipherAndMac.length != cipherLength + 16) {
+        throw StateError('Truncated encrypted chunk');
+      }
+      offset += cipherLength + 16;
+      final clear = await _aes.decrypt(
+        SecretBox(
+          cipherAndMac.sublist(0, cipherLength),
+          nonce: nonce,
+          mac: Mac(cipherAndMac.sublist(cipherLength)),
+        ),
         secretKey: dek,
       );
       sink.add(clear);
@@ -289,6 +373,26 @@ class CryptoService {
   int _readUint32(Uint8List data, int offset) =>
       ByteData.sublistView(data, offset, offset + 4)
           .getUint32(0, Endian.little);
+
+  int _readUint64(Uint8List data, int offset) =>
+      ByteData.sublistView(data, offset, offset + 8)
+          .getUint64(0, Endian.little);
+
+  Uint8List _chunkAad(
+    int chunkIndex,
+    int chunkCount,
+    int plaintextSize,
+  ) {
+    final aad = Uint8List(32);
+    aad.setRange(0, 8, formatMagic.codeUnits);
+    final view = ByteData.sublistView(aad);
+    view.setUint32(8, formatVersion, Endian.little);
+    view.setUint32(12, chunkSize, Endian.little);
+    view.setUint32(16, chunkIndex, Endian.little);
+    view.setUint32(20, chunkCount, Endian.little);
+    view.setUint64(24, plaintextSize, Endian.little);
+    return aad;
+  }
 
   String paddedBase64(String value) {
     final pad = (4 - value.length % 4) % 4;

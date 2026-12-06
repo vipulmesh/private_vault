@@ -11,4 +11,5 @@ import java.util.UUID;
 public interface FileMetadataRepository extends JpaRepository<FileMetadata, UUID> {
     List<FileMetadata> findByUserOrderByCreatedAtDesc(User user);
     Optional<FileMetadata> findByIdAndUser(UUID id, User user);
+    long countByUser(User user);
 }

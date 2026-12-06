@@ -8,14 +8,23 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import com.privatevault.backend.entity.RevokedToken;
+import com.privatevault.backend.repository.RevokedTokenRepository;
+import com.privatevault.backend.security.JwtService;
+import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
     private final AuthService authService;
+    private final JwtService jwtService;
+    private final RevokedTokenRepository revokedTokens;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, JwtService jwtService,
+                          RevokedTokenRepository revokedTokens) {
         this.authService = authService;
+        this.jwtService = jwtService;
+        this.revokedTokens = revokedTokens;
     }
 
     @PostMapping("/register")
@@ -29,7 +38,16 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public Map<String, String> logout() {
-        return Map.of("message", "Logged out. The client must discard the access token.");
+    public Map<String, String> logout(HttpServletRequest request) {
+        String authorization = request.getHeader("Authorization");
+        if (authorization != null && authorization.startsWith("Bearer ")) {
+            String token = authorization.substring(7);
+            if (jwtService.isValid(token)) {
+                revokedTokens.save(new RevokedToken(
+                        jwtService.extractTokenId(token),
+                        jwtService.extractExpiration(token)));
+            }
+        }
+        return Map.of("message", "Logged out.");
     }
 }

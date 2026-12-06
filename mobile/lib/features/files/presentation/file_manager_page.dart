@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/file_repository.dart';
 import 'dashboard_page.dart';
 
-class FileManagerPage extends StatelessWidget {
+class FileManagerPage extends StatefulWidget {
   const FileManagerPage({
     super.key,
     required this.files,
@@ -26,6 +26,31 @@ class FileManagerPage extends StatelessWidget {
   final Future<void> Function(VaultFile file) onShare;
 
   @override
+  State<FileManagerPage> createState() => _FileManagerPageState();
+}
+
+class _FileManagerPageState extends State<FileManagerPage> {
+  String _query = '';
+  String _sort = 'Date';
+
+  List<VaultFile> get _visibleFiles {
+    final visible = widget.files.where(
+      (file) => file.name.toLowerCase().contains(_query.toLowerCase()),
+    ).toList();
+    switch (_sort) {
+      case 'Name':
+        visible.sort((a, b) => a.name.compareTo(b.name));
+        break;
+      case 'Size':
+        visible.sort((a, b) => b.size.compareTo(a.size));
+        break;
+      default:
+        visible.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }
+    return visible;
+  }
+
+  @override
   Widget build(BuildContext context) {
     return SafeArea(
       child: Column(
@@ -43,23 +68,55 @@ class FileManagerPage extends StatelessWidget {
                 const Spacer(),
                 IconButton(
                   tooltip: 'Refresh',
-                  onPressed: loading ? null : () => onRefresh(),
+                  onPressed: widget.loading ? null : () => widget.onRefresh(),
                   icon: const Icon(Icons.refresh),
                 ),
                 IconButton(
                   tooltip: 'Upload',
-                  onPressed: loading ? null : () => onUpload(),
+                  onPressed: widget.loading ? null : () => widget.onUpload(),
                   icon: const Icon(Icons.upload_outlined),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      hintText: 'Search files',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (value) => setState(() => _query = value),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _sort,
+                    items: const ['Date', 'Name', 'Size']
+                        .map((value) => DropdownMenuItem(
+                              value: value,
+                              child: Text(value),
+                            ))
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) setState(() => _sort = value);
+                    },
+                  ),
                 ),
               ],
             ),
           ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: onRefresh,
-              child: loading
+              onRefresh: widget.onRefresh,
+              child: widget.loading
                   ? const Center(child: CircularProgressIndicator())
-                  : error != null
+                  : widget.error != null
                       ? ListView(
                           children: [
                             Padding(
@@ -68,10 +125,10 @@ class FileManagerPage extends StatelessWidget {
                                 children: [
                                   const Icon(Icons.cloud_off_outlined, size: 44),
                                   const SizedBox(height: 12),
-                                  Text(error!, textAlign: TextAlign.center),
+                                  Text(widget.error!, textAlign: TextAlign.center),
                                   const SizedBox(height: 12),
                                   OutlinedButton(
-                                    onPressed: () => onRefresh(),
+                                    onPressed: () => widget.onRefresh(),
                                     child: const Text('Retry'),
                                   ),
                                 ],
@@ -79,7 +136,7 @@ class FileManagerPage extends StatelessWidget {
                             ),
                           ],
                         )
-                      : files.isEmpty
+                      : _visibleFiles.isEmpty
                           ? ListView(
                               children: const [
                                 SizedBox(height: 140),
@@ -90,11 +147,11 @@ class FileManagerPage extends StatelessWidget {
                             )
                           : ListView.separated(
                               padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-                              itemCount: files.length,
+                              itemCount: _visibleFiles.length,
                               separatorBuilder: (_, __) =>
                                   const SizedBox(height: 4),
                               itemBuilder: (context, index) {
-                                final file = files[index];
+                                final file = _visibleFiles[index];
                                 return Card(
                                   child: ListTile(
                                     leading: Icon(
@@ -112,11 +169,11 @@ class FileManagerPage extends StatelessWidget {
                                     trailing: PopupMenuButton<String>(
                                       onSelected: (action) {
                                         if (action == 'download') {
-                                          onDownload(file);
+                                          widget.onDownload(file);
                                         } else if (action == 'delete') {
-                                          onDelete(file);
+                                          widget.onDelete(file);
                                           } else if (action == 'share') {
-                                            onShare(file);
+                                            widget.onShare(file);
                                         }
                                       },
                                       itemBuilder: (_) => const [

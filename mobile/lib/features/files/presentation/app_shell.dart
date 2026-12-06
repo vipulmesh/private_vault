@@ -1,12 +1,16 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../auth/data/auth_repository.dart';
 import '../data/file_repository.dart';
 import 'dashboard_page.dart';
 import 'file_manager_page.dart';
 import 'profile_page.dart';
+import '../../drive/presentation/google_drive_import_page.dart';
+import '../../activity/presentation/activity_page.dart';
+import '../../activity/data/activity_repository.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -36,6 +40,38 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _refresh();
+    _showFirstLaunchDrivePrompt();
+  }
+
+  Future<void> _showFirstLaunchDrivePrompt() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (preferences.getBool('google_drive_prompted') == true) return;
+    await preferences.setBool('google_drive_prompted', true);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Import from Google Drive'),
+        content: const Text(
+          'Optional: connect Google Drive to browse and import selected files. '
+          'PrivateVault will request read-only access. Files are encrypted on '
+          'this device before upload.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Skip for now'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(context);
+              setState(() => _index = 2);
+            },
+            child: const Text('Connect Google Drive'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _refresh() async {
@@ -273,6 +309,10 @@ class _AppShellState extends State<AppShell> {
         onDelete: _delete,
         onShare: _share,
       ),
+      GoogleDriveImportPage(fileRepository: widget.fileRepository),
+      ActivityPage(
+        repository: ActivityRepository(widget.fileRepository.api),
+      ),
       ProfilePage(
         authRepository: widget.authRepository,
         onLoggedOut: widget.onLoggedOut,
@@ -294,6 +334,16 @@ class _AppShellState extends State<AppShell> {
             icon: Icon(Icons.folder_outlined),
             selectedIcon: Icon(Icons.folder),
             label: 'Files',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.cloud_outlined),
+            selectedIcon: Icon(Icons.cloud),
+            label: 'Drive',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.timeline_outlined),
+            selectedIcon: Icon(Icons.timeline),
+            label: 'Activity',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),

@@ -27,7 +27,7 @@
       <div id="status"></div>
     </section>
   </main>
-  <script src="https://cdn.jsdelivr.net/npm/hash-wasm/dist/index.umd.min.js"></script>
+  <script src="./vendor/hash-wasm-argon2-4.13.0.min.js"></script>
   <script>
     const API_BASE = window.PRIVATEVAULT_API_BASE || 'http://localhost:8080';
     const params = new URLSearchParams(location.search);
@@ -53,8 +53,10 @@
       return result;
     };
     const readUint32 = (bytes, offset) => new DataView(bytes.buffer, bytes.byteOffset + offset, 4).getUint32(0, true);
-    const aesDecrypt = async (key, nonce, ciphertextAndTag) => {
-      return crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce, tagLength: 128 }, key, ciphertextAndTag);
+    const aesDecrypt = async (key, nonce, ciphertextAndTag, aad) => {
+      const params = { name: 'AES-GCM', iv: nonce, tagLength: 128 };
+      if (aad) params.additionalData = aad;
+      return crypto.subtle.decrypt(params, key, ciphertextAndTag);
     };
     const decryptEnvelope = async (envelopeB64, key) => {
       const envelope = b64urlToBytes(envelopeB64);
@@ -82,7 +84,7 @@
           throw new Error((await metadataResponse.json()).message || 'Share unavailable');
         }
         const metadata = await metadataResponse.json();
-        if (metadata.encryptionVersion !== 'PVLT-AES-GCM-V1') {
+        if (!['PVLT-AES-GCM-V1', 'PVLT-AES-GCM-V2'].includes(metadata.encryptionVersion)) {
           throw new Error('Unsupported encryption version');
         }
 
@@ -103,6 +105,14 @@
         const wrappedKeyBuffer = await decryptEnvelope(metadata.wrappedDek, sharingKey);
         const wrappedKeyBytes = new Uint8Array(wrappedKeyBuffer);
         if (wrappedKeyBytes.length !== 32) throw new Error('Invalid wrapped data encryption key');
+        await fetch(`${API_BASE}/api/v1/shares/public/${encodeURIComponent(token)}/activity`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            eventType: 'PASSWORD_VERIFIED',
+            outcome: 'SUCCESS'
+          })
+        }).catch(() => {});
 
         const dek = await crypto.subtle.importKey(
           'raw', wrappedKeyBytes, { name: 'AES-GCM' }, false, ['decrypt']
@@ -119,12 +129,19 @@
             new TextDecoder().decode(cipher.slice(0, 8)) !== 'PVLT_AES') {
           throw new Error('Invalid encrypted file');
         }
-        if (readUint32(cipher, 8) !== 1 || readUint32(cipher, 12) !== 65536) {
+        const fileVersion = readUint32(cipher, 8);
+        if (!([1, 2].includes(fileVersion)) || readUint32(cipher, 12) !== 65536) {
           throw new Error('Unsupported file format');
         }
 
         const plaintextChunks = [];
-        let offset = 16;
+        let offset = fileVersion === 2 ? 28 : 16;
+        const chunkCount = fileVersion === 2 ? readUint32(cipher, 16) : null;
+        const plaintextSize = fileVersion === 2
+          ? new DataView(cipher.buffer, cipher.byteOffset + 20, 8).getBigUint64(0, true)
+          : null;
+        let chunkIndex = 0;
+        let decryptedSize = 0;
         while (offset < cipher.length) {
           if (offset + 16 > cipher.length) throw new Error('Truncated encrypted file');
           const nonce = cipher.slice(offset, offset + 12);
@@ -135,8 +152,25 @@
           }
           const ciphertextAndTag = cipher.slice(offset, offset + cipherLength + 16);
           offset += cipherLength + 16;
-          const plain = await aesDecrypt(dek, nonce, ciphertextAndTag);
+          let aad = null;
+          if (fileVersion === 2) {
+            aad = new Uint8Array(32);
+            aad.set(new TextEncoder().encode('PVLT_AES'));
+            const aadView = new DataView(aad.buffer);
+            aadView.setUint32(8, 2, true);
+            aadView.setUint32(12, 65536, true);
+            aadView.setUint32(16, chunkIndex, true);
+            aadView.setUint32(20, chunkCount, true);
+            aadView.setBigUint64(24, plaintextSize, true);
+          }
+          const plain = await aesDecrypt(dek, nonce, ciphertextAndTag, aad);
           plaintextChunks.push(new Uint8Array(plain));
+          decryptedSize += plain.byteLength;
+          chunkIndex++;
+        }
+        if (fileVersion === 2 &&
+            (chunkIndex !== chunkCount || BigInt(decryptedSize) !== plaintextSize)) {
+          throw new Error('Truncated or incomplete encrypted file');
         }
         const blob = new Blob(plaintextChunks);
         const link = document.createElement('a');
@@ -146,6 +180,14 @@
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
         status.textContent = '';
       } catch (error) {
+        fetch(`${API_BASE}/api/v1/shares/public/${encodeURIComponent(token)}/activity`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            eventType: 'PASSWORD_VERIFICATION_FAILED',
+            outcome: 'FAILURE'
+          })
+        }).catch(() => {});
         status.textContent = error instanceof Error ? error.message : 'Unable to decrypt share';
       } finally {
         button.disabled = false;

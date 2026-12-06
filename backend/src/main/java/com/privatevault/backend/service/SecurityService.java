@@ -1,6 +1,7 @@
 package com.privatevault.backend.service;
 
 import com.privatevault.backend.dto.SecurityDtos.*;
+import com.privatevault.backend.dto.ActivityDtos.PublicActivityRequest;
 import com.privatevault.backend.entity.*;
 import com.privatevault.backend.exception.ApiException;
 import com.privatevault.backend.repository.*;
@@ -23,17 +24,20 @@ public class SecurityService {
     private final FileShareRepository shares;
     private final VaultRecoveryBackupRepository recoveryBackups;
     private final ObjectStorage storage;
+    private final ActivityService activityService;
     private final SecureRandom random = new SecureRandom();
 
     public SecurityService(UserRepository users, FileMetadataRepository files,
                            FileShareRepository shares,
                            VaultRecoveryBackupRepository recoveryBackups,
-                           ObjectStorage storage) {
+                           ObjectStorage storage,
+                           ActivityService activityService) {
         this.users = users;
         this.files = files;
         this.shares = shares;
         this.recoveryBackups = recoveryBackups;
         this.storage = storage;
+        this.activityService = activityService;
     }
 
     @Transactional
@@ -83,6 +87,8 @@ public class SecurityService {
         share.setDownloadCount(0);
         share.setRevoked(false);
         share = shares.save(share);
+        activityService.recordOwnerEvent(owner, file, share.getId(),
+                "SHARE_CREATED", "SUCCESS");
         return toResponse(share);
     }
 
@@ -104,11 +110,15 @@ public class SecurityService {
         }
         share.setRevoked(true);
         shares.save(share);
+        activityService.recordOwnerEvent(owner, share.getFile(), share.getId(),
+                "SHARE_REVOKED", "SUCCESS");
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PublicShareResponse publicShare(String token) {
         FileShare share = activeShare(token);
+        activityService.recordPublic(token, new PublicActivityRequest(
+                null, null, "SUCCESS", "SHARE_ACCESSED"));
         return new PublicShareResponse(share.getShareToken(), share.getSalt(),
                 share.getWrappedDek(), share.getEncryptedFilename(),
                 share.getEncryptionVersion(), share.getExpiresAt());
@@ -116,13 +126,24 @@ public class SecurityService {
 
     @Transactional
     public PublicStoredFile publicDownload(String token) {
-        FileShare share = activeShare(token);
-        if (share.getMaxDownloads() != null
-                && share.getDownloadCount() >= share.getMaxDownloads()) {
+        int updated = shares.incrementDownloadIfAllowed(token, Instant.now());
+        if (updated != 1) {
+            FileShare share = shares.findByShareToken(token)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Share not found"));
+            activityService.recordPublic(token, new PublicActivityRequest(
+                    null, null, "INITIATED", "DOWNLOAD_INITIATED"));
+            if (share.isRevoked()) {
+                throw new ApiException(HttpStatus.GONE, "Share has been revoked");
+            }
+            if (share.getExpiresAt() != null && share.getExpiresAt().isBefore(Instant.now())) {
+                activityService.recordOwnerEvent(share.getOwner(), share.getFile(), share.getId(),
+                        "SHARE_EXPIRED", "EXPIRED");
+                throw new ApiException(HttpStatus.GONE, "Share has expired");
+            }
             throw new ApiException(HttpStatus.GONE, "Share download limit reached");
         }
-        share.setDownloadCount(share.getDownloadCount() + 1);
-        shares.save(share);
+        FileShare share = shares.findByShareToken(token)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Share not found"));
         try {
             return new PublicStoredFile("application/octet-stream",
                     share.getFile().getEncryptedFileSize() == null

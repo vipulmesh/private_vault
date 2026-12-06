@@ -12,15 +12,19 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import com.privatevault.backend.repository.RevokedTokenRepository;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final AppUserDetailsService userDetailsService;
+    private final RevokedTokenRepository revokedTokens;
 
-    public JwtAuthenticationFilter(JwtService jwtService, AppUserDetailsService userDetailsService) {
+    public JwtAuthenticationFilter(JwtService jwtService, AppUserDetailsService userDetailsService,
+                                   RevokedTokenRepository revokedTokens) {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
+        this.revokedTokens = revokedTokens;
     }
 
     @Override
@@ -30,6 +34,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (authorization != null && authorization.startsWith("Bearer ")) {
             String token = authorization.substring(7);
             if (jwtService.isValid(token)
+                    && !revokedTokens.existsById(jwtService.extractTokenId(token))
                     && SecurityContextHolder.getContext().getAuthentication() == null) {
                 String subject = jwtService.extractSubject(token);
                 UserDetails details = userDetailsService.loadUserByUsername(subject);

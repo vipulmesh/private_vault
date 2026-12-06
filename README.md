@@ -92,7 +92,7 @@ All endpoints are under `/api/v1`.
 |---|---|---|---|
 | POST | `/auth/register` | No | Register a user |
 | POST | `/auth/login` | No | Return a JWT |
-| POST | `/auth/logout` | Yes | Discard-token instruction for the client |
+| POST | `/auth/logout` | Yes | Revoke the current JWT |
 | POST | `/files/upload` | Yes | Upload multipart field `file` |
 | GET | `/files` | Yes | List the current user's files |
 | GET | `/files/{id}` | Yes | Read owned file metadata |
@@ -121,9 +121,8 @@ curl -X POST http://localhost:8080/api/v1/auth/login `
   -d '{\"email\":\"alice@example.com\",\"password\":\"password123\"}'
 ```
 
-Use the returned token for upload/list/download/delete. Logout is stateless:
-the Flutter app deletes the token locally. JWT revocation before expiry is not
-implemented in Step 1.
+Use the returned token for upload/list/download/delete. Logout revokes the
+corresponding token ID in PostgreSQL and the Flutter app also deletes it locally.
 
 ## Tests
 
@@ -195,3 +194,34 @@ Set `PRIVATEVAULT_API_BASE` in a hosting wrapper if the API is not at
 | POST | `/api/v1/shares/{shareId}/revoke` | Revoke a share |
 | GET | `/api/v1/shares/public/{token}` | Public share metadata |
 | GET | `/api/v1/shares/public/{token}/download` | Public ciphertext download |
+
+## Windows local setup without Docker
+
+Use the native setup scripts and documentation:
+
+- [Windows local development guide](docs/deployment/windows-local-development.md)
+- `scripts\windows\check-environment.bat`
+- `scripts\windows\start-infrastructure.bat`
+- `scripts\windows\start-backend.bat`
+- `scripts\windows\start-recipient-web.bat`
+- `scripts\windows\start-mobile.bat`
+- `scripts\windows\run-privatevault.bat`
+
+# Step 3 implementation status
+
+Implemented components:
+
+- Google Drive read-only OAuth integration and local encryption import pipeline.
+- Share activity entities, owner APIs, recipient event reporting, and Flutter activity UI.
+- Dashboard summary API and local file search/sorting.
+- Docker Compose backend/recipient services and deployment documentation.
+- Pinned local recipient Argon2 dependency.
+
+External verification still required:
+
+- Google OAuth Android client credentials and live Drive authorization.
+- Real PostgreSQL and MinIO integration.
+- Live Docker Compose startup.
+- Browser recipient interoperability.
+- Concurrent download-limit stress testing.
+- Independent security review.
