@@ -1,0 +1,120 @@
+
+# ==========================================
+# PRIVATEVAULT - GITIGNORE
+# ==========================================
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+secrets/
+credentials/
+
+# ==========================================
+# FLUTTER / DART
+# ==========================================
+
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+
+# Flutter generated files
+*.g.dart
+*.freezed.dart
+
+# ==========================================
+# ANDROID
+# ==========================================
+
+android/.gradle/
+android/local.properties
+android/key.properties
+android/captures/
+android/.cxx/
+android/app/debug/
+android/app/profile/
+android/app/release/
+
+# Signing files
+*.keystore
+*.jks
+
+# ==========================================
+# JAVA / SPRING BOOT / MAVEN
+# ==========================================
+
+target/
+*.class
+*.jar
+*.war
+*.ear
+
+.mvn/wrapper/maven-wrapper.jar
+
+# Logs
+*.log
+logs/
+
+# ==========================================
+# IDE / EDITORS
+# ==========================================
+
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ==========================================
+# DATABASE / LOCAL DATA
+# ==========================================
+
+*.sqlite
+*.sqlite3
+*.db
+
+# PostgreSQL local data
+postgres-data/
+pgdata/
+
+# ==========================================
+# MINIO / OBJECT STORAGE
+# ==========================================
+
+minio-data/
+minio-storage/
+
+# ==========================================
+# DOCKER / LOCAL CONFIGURATION
+# ==========================================
+
+docker-compose.override.yml
+
+# ==========================================
+# TEST / COVERAGE
+# ==========================================
+
+coverage/
+test-results/
+.nyc_output/
+
+# ==========================================
+# TEMPORARY FILES
+# ==========================================
+
+tmp/
+temp/
+*.tmp
+*.bak
+*.orig
